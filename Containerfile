@@ -1,7 +1,7 @@
 # Application image: FastAPI webhook receiver that runs yt-dlp (needs ffmpeg for merging/thumbnails).
 
-# Build stage: Python 3.14.7-trixie
-FROM docker.io/library/python:3.14.7-trixie@sha256:20f4b272cb5d0f462c84645f8127d82e6fcfdc4006f4dd7f8859a5be4d5ef7a5 AS build-python
+# Build stage: Python 3.15.3-trixie
+FROM docker.io/library/python:3.15.3-trixie@sha256:75ff2c421ef26d5a83ea3bfa5296d8fb66942745325809744f930547dc74067d AS build-python
 
 ENV UV_LINK_MODE=copy \
     UV_COMPILE_BYTECODE=1 \
@@ -23,8 +23,8 @@ COPY README.md LICENSE ./
 RUN --mount=type=cache,target=/root/.cache \
     uv sync --locked --no-dev
 
-# Runtime stage: Python 3.14.7-slim-trixie
-FROM docker.io/library/python:3.14.7-slim-trixie@sha256:ce40764625a4ff50df3548277632e7f96c4e77fe75fa848aae9885476e7df5a4
+# Runtime stage: Python 3.15.3-slim-trixie
+FROM docker.io/library/python:3.15.3-slim-trixie@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 
 ENV PYTHONUNBUFFERED=1
 

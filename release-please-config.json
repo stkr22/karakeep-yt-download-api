@@ -13,6 +13,10 @@
           "type": "yaml",
           "path": "charts/karakeep-yt-download-api/values.yaml",
           "jsonpath": "$['app-template'].controllers.main.containers.main.image.tag"
+        },
+        {
+          "type": "generic",
+          "path": "charts/karakeep-yt-download-api/Chart.yaml"
         }
       ]
     }

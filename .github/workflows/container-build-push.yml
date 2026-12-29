@@ -42,3 +42,29 @@ jobs:
             ghcr.io/${{ github.repository }}:${{ env.VERSION }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  chart:
+    # After the image, so that a published chart never points to an image that doesn't exist yet.
+    needs: push
+    runs-on: ubuntu-latest
+
+    permissions:
+      packages: write
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6
+
+      - name: Set up Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+
+      - name: Package and push
+        # release-please has already set the version in Chart.yaml.
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io --username "${{ github.actor }}" --password-stdin
+          helm dependency build charts/karakeep-yt-download-api
+          helm package charts/karakeep-yt-download-api --destination dist
+          helm push dist/karakeep-yt-download-api-*.tgz "oci://ghcr.io/${{ github.repository_owner }}/charts"
