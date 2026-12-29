@@ -24,10 +24,12 @@ jobs:
           python-version-file: "pyproject.toml"
 
       - name: Install the project
-        run: uv sync --all-extras --dev
+        run: uv sync --locked --all-extras --dev
 
       - name: Run Ruff
-        run: uv run ruff check --output-format=github .
+        run: |
+          uv run ruff check --output-format=github .
+          uv run ruff format --check .
 
   type-check:
     runs-on: ubuntu-latest
@@ -46,7 +48,7 @@ jobs:
           python-version-file: "pyproject.toml"
 
       - name: Install the project
-        run: uv sync --all-extras --dev
+        run: uv sync --locked --all-extras --dev
 
       - name: Run ty (Type Checker)
         run: uv run ty check
@@ -81,9 +83,31 @@ jobs:
           python-version-file: "pyproject.toml"
 
       - name: Install the project
-        run: uv sync --all-extras --dev
+        run: uv sync --locked --all-extras --dev
 
       - name: Run Pytest
         # testpaths (tests/) and the default flags come from
         # [tool.pytest.ini_options] in pyproject.toml.
         run: uv run pytest --cov=karakeep_yt_download_api --cov-report=xml --cov-report=term
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6
+
+      - name: Install uv
+        # Version unset on purpose: setup-uv reads required-version from
+        # pyproject.toml ([tool.uv]), the single source of truth.
+        uses: astral-sh/setup-uv@ed21f2f24f8dd64503750218de024bcf64c7250a # v7.1.5
+
+      - name: Set up Python
+        uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6
+        with:
+          python-version-file: "pyproject.toml"
+
+      - name: Export the locked dependencies
+        run: uv export --quiet --locked --all-extras --all-groups --no-emit-workspace --output-file requirements-audit.txt
+
+      - name: Run pip-audit
+        run: uvx pip-audit@2.10.1 --disable-pip --require-hashes --requirement requirements-audit.txt
