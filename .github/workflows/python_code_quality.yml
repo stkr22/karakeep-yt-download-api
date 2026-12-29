@@ -62,7 +62,7 @@ jobs:
 
       - name: Lint and render chart
         run: |
-          helm dependency update charts/karakeep-yt-download-api
+          helm dependency build charts/karakeep-yt-download-api
           helm lint charts/karakeep-yt-download-api
           helm template karakeep-yt-download-api charts/karakeep-yt-download-api > /dev/null
 
