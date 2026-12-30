@@ -105,6 +105,10 @@ uv run ty check
 Commits follow [Conventional Commits](https://www.conventionalcommits.org); releases are cut by release-please,
 which needs the repository secrets `APP_ID` and `APP_PRIVATE_KEY` (a GitHub App that may open PRs).
 
+The release PR runs only the lockfile check, the container build and the chart check (`scope` in
+`.github/workflows/ci.yml`), because the code on `main` already passed the full CI. This relies on the ruleset for
+`main`: changes only through a PR that is up to date, with `ci-ok` as the required check.
+
 ## License
 
 GPL-3.0-only, see [LICENSE](LICENSE).
