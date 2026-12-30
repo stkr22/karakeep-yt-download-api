@@ -1,13 +1,73 @@
-name: Python Code Quality
+name: CI
 
 on:
   pull_request:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
+  # A release-please PR only bumps the version on top of a main that already passed the full CI, so it gets the
+  # lockfile check, the container build and the chart check only. Everything must match: same repository, release
+  # branch, opened by the bot, and this run triggered by the bot. If anyone else pushes to the release branch, the
+  # full CI runs.
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      full: >-
+        ${{ !(
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          startsWith(github.head_ref, 'release-please--') &&
+          github.event.pull_request.user.login == 'stkr-release-please-bot[bot]' &&
+          github.actor == 'stkr-release-please-bot[bot]'
+        ) }}
+    steps:
+      - name: Scope is computed in the job outputs
+        run: "true"
+
+  lockfile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6
+
+      - name: Install uv
+        # Version unset on purpose: setup-uv reads required-version from
+        # pyproject.toml ([tool.uv]), the single source of truth.
+        uses: astral-sh/setup-uv@ed21f2f24f8dd64503750218de024bcf64c7250a # v7.1.5
+
+      - name: Set up Python
+        uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6
+        with:
+          python-version-file: "pyproject.toml"
+
+      - name: Check that uv.lock matches pyproject.toml
+        run: uv lock --check
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3
+
+      - name: Build
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6
+        with:
+          context: .
+          file: Containerfile
+          platforms: linux/amd64,linux/arm64
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          push: false
 
   lint:
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -32,6 +92,8 @@ jobs:
           uv run ruff format --check .
 
   type-check:
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -53,7 +115,6 @@ jobs:
       - name: Run ty (Type Checker)
         run: uv run ty check
 
-
   chart-lint:
     runs-on: ubuntu-latest
     steps:
@@ -67,6 +128,8 @@ jobs:
           helm template karakeep-yt-download-api charts/karakeep-yt-download-api > /dev/null
 
   tests:
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -91,6 +154,8 @@ jobs:
         run: uv run pytest --cov=karakeep_yt_download_api --cov-report=xml --cov-report=term
 
   audit:
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -111,3 +176,25 @@ jobs:
 
       - name: Run pip-audit
         run: uvx pip-audit@2.10.1 --disable-pip --require-hashes --requirement requirements-audit.txt
+
+  # The only check that branch protection requires. It always reports, and a skipped job passes only if scope
+  # skipped it on purpose. Add every new job to needs.
+  ci-ok:
+    if: always()
+    needs: [scope, lockfile, build, chart-lint, lint, type-check, tests, audit]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the job results
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          jq -e '
+            (.scope.outputs.full == "false") as $release
+            | to_entries
+            | all(
+                .value.result == "success"
+                or ($release and .value.result == "skipped"
+                    and (.key | IN("lint", "type-check", "tests", "audit")))
+              )
+          ' <<< "$NEEDS"
